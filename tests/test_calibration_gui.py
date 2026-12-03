@@ -12,10 +12,16 @@ def test_calibration_controls_state_options_and_reset_in_both_themes(tmp_path):
 from pathlib import Path
 import sys
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt, QPoint, QPointF
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
+from purway_geotagger.gui.input_wheel_guard import install_input_wheel_guard
+from purway_geotagger.gui.widgets.altitude_filter import altitude_filter_summary
 from purway_geotagger.core.settings import AppSettings
 from purway_geotagger.gui.main_window import MainWindow
 from purway_geotagger.gui.widgets.run_report_view import format_run_summary
 app=QApplication([])
+guard=install_input_wheel_guard(app)
 settings=AppSettings()
 settings.save=lambda:None
 window=MainWindow(settings)
@@ -26,15 +32,35 @@ for theme in ('light','dark'):
         assert page.calibration_chk.isChecked() and page.state.methane_exclude_calibration
         page.calibration_chk.click()
         assert not page.state.methane_exclude_calibration
+        control=page.altitude_filter
+        assert not control.enabled_check.isChecked() and not control.cutoff_spin.isEnabled()
+        control.enabled_check.click()
+        control.cutoff_spin.setFocus()
+        control.cutoff_spin.selectAll()
+        QTest.keyClicks(control.cutoff_spin, '10.25')
+        QTest.keyClick(control.cutoff_spin, Qt.Key_Tab)
+        assert page.state.methane_altitude_cutoff_m == 10.25
+        spin=control.cutoff_spin
+        point=QPointF(spin.rect().center())
+        event=QWheelEvent(point,spin.mapToGlobal(point),QPoint(),QPoint(0,120),Qt.NoButton,Qt.NoModifier,Qt.NoScrollPhase,False)
+        QApplication.sendEvent(spin,event)
+        assert spin.value()==10.25
+        spin.stepUp()
+        assert page.state.methane_altitude_cutoff_m == 11.25
+        assert altitude_filter_summary(page.state).endswith('11.25 m')
+
         page.state.inputs=[Path(sys.argv[1])]
         page.state.methane_log_base=Path(sys.argv[1])
         page.state.encroachment_output_base=Path(sys.argv[1])
         options=window.controller.build_job_options_from_mode_state(page.state)
         assert not options.methane_exclude_calibration
+        assert options.methane_exclude_low_altitude and options.methane_altitude_cutoff_m == 11.25
         page.refresh_summary()
         assert not page.calibration_chk.isChecked()
+        assert control.enabled_check.isChecked() and spin.value()==11.25
         page.reset_for_new_run()
         assert page.calibration_chk.isChecked() and page.state.methane_exclude_calibration
+        assert not control.enabled_check.isChecked() and spin.value()==20
         app.processEvents()
 summary=format_run_summary({'run_mode':'methane','settings':{'methane_threshold':1000,'methane_exclude_calibration':True},
 'methane_outputs':[{'source_csv':'flight.xlsx','cleaned_status':'success','sheets':[{'header_row':3,'source_sheet':'Flight <A>',

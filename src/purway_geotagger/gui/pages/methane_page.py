@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from purway_geotagger.core.modes import common_parent, default_methane_log_base
 from purway_geotagger.exif.exiftool_writer import is_exiftool_available
 from purway_geotagger.gui.controllers import JobController
+from purway_geotagger.gui.widgets.altitude_filter import AltitudeFilterControl, altitude_filter_summary
 from purway_geotagger.gui.mode_state import ModeState
 from purway_geotagger.gui.widgets.run_report_view import RunReportDialog
 from purway_geotagger.gui.widgets.settings_dialog import SettingsDialog
@@ -162,6 +163,8 @@ class MethanePage(QWidget):
         )
         self.calibration_chk.toggled.connect(self._on_calibration_toggled)
         options_layout.addWidget(self.calibration_chk)
+        self.altitude_filter = AltitudeFilterControl(self.state)
+        options_layout.addWidget(self.altitude_filter)
 
         self.cleaned_preview = QLabel()
         self.cleaned_preview.setProperty("cssClass", "subtitle")
@@ -295,6 +298,7 @@ class MethanePage(QWidget):
         self.threshold_spin.setValue(max(1, int(self.state.methane_threshold)))
         self.kmz_chk.setChecked(bool(self.state.methane_generate_kmz))
         self.calibration_chk.setChecked(self.state.methane_exclude_calibration)
+        self.altitude_filter.sync_from_state()
         self._update_log_location()
         self._update_naming_preview()
 
@@ -309,6 +313,8 @@ class MethanePage(QWidget):
         self.state.methane_threshold = 1000
         self.state.methane_generate_kmz = True
         self.state.methane_exclude_calibration = True
+        self.state.methane_exclude_low_altitude = False
+        self.state.methane_altitude_cutoff_m = 20.0
         self.state.methane_log_base = None
         self.refresh_summary()
         self._update_view_log_buttons()
@@ -404,7 +410,8 @@ class MethanePage(QWidget):
         confirm_message = (
             "Methane mode writes EXIF metadata in-place on source JPGs.\n"
             f"{self._backup_behavior_text()}\n"
-            f"Exclude calibration below 1 m: {'Yes' if self.state.methane_exclude_calibration else 'No'}\n\n"
+            f"Exclude calibration below 1 m: {'Yes' if self.state.methane_exclude_calibration else 'No'}\n"
+            f"{altitude_filter_summary(self.state)}\n\n"
             "Continue?"
         )
         if not self._confirm_run(

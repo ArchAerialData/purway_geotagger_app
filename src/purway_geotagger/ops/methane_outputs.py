@@ -10,11 +10,16 @@ from purway_geotagger.core.pac_calculator import calculate_pac
 from purway_geotagger.parsers.columns import (
     PPM_COL_CANDIDATES, REL_ALT_COL_CANDIDATES, PHOTO_COL_CANDIDATES,
     LAT_COL_CANDIDATES, LON_COL_CANDIDATES, pick_column, pac_column,
+    TARGET_LAT_COL_CANDIDATES, TARGET_LON_COL_CANDIDATES,
 )
+from purway_geotagger.parsers.coordinates import valid_coordinate_pair
 from purway_geotagger.parsers.table_inputs import (
     InputTable, TableRow, read_tables, finite_number, check_cancel, CancelCheck,
 )
 from purway_geotagger.ops.table_export import write_tables, staged_output
+from purway_geotagger.ops.kmz_popup import (
+    STYLE_ID, add_reading_style, plain_text, reading_description, serialize_kml,
+)
 from purway_geotagger.util.errors import UserCancelledError
 from purway_geotagger.util.paths import is_macos_artifact
 
@@ -25,6 +30,7 @@ class SheetOutputStats:
     header_row: int | None = None
     input_rows: int = 0
     calibration_excluded: int = 0
+    altitude_excluded: int = 0
     threshold_excluded: int = 0
     invalid_methane_excluded: int = 0
     missing_photo_rows: int = 0
@@ -73,7 +79,13 @@ def generate_methane_outputs(
     csv_paths: Iterable[Path], threshold: int, generate_kmz: bool,
     exclude_calibration: bool = True, cancel_cb: CancelCheck = None,
     completed_results: list[MethaneCsvResult] | None = None,
+    *, altitude_cutoff_m: float | None = None,
 ) -> list[MethaneCsvResult]:
+    if altitude_cutoff_m is not None:
+        cutoff = finite_number(altitude_cutoff_m)
+        if cutoff is None or cutoff < 0:
+            raise ValueError("Altitude cutoff must be a finite number of 0 meters or greater.")
+        altitude_cutoff_m = cutoff
     # Keep already-published files visible in the run summary if a later file is cancelled.
     results = completed_results if completed_results is not None else []
     for path in csv_paths:
@@ -85,7 +97,7 @@ def generate_methane_outputs(
             cleaned, stats = [], []
             photos = _collect_jpg_names(path.parent)
             for table in tables:
-                output, info = _clean_table(table, threshold, exclude_calibration, photos, cancel_cb)
+                output, info = _clean_table(table, threshold, exclude_calibration, photos, cancel_cb, altitude_cutoff_m)
                 cleaned.append(output)
                 stats.append(info)
             if not any(s.header_row is not None for s in stats):
@@ -96,7 +108,7 @@ def generate_methane_outputs(
             result.cleaned_csv = destination
             result.cleaned_status = "success"
             result.sheets = [asdict(s) for s in stats]
-            count_names = ("input_rows", "calibration_excluded", "threshold_excluded", "invalid_methane_excluded",
+            count_names = ("input_rows", "calibration_excluded", "altitude_excluded", "threshold_excluded", "invalid_methane_excluded",
                            "missing_photo_rows", "retained_rows", "pac_preserved", "pac_calculated",
                            "pac_unavailable", "altitude_unavailable")
             result.counts = {name: sum(getattr(s, name) for s in stats) for name in count_names}
@@ -108,7 +120,7 @@ def generate_methane_outputs(
             if generate_kmz:
                 try:
                     kmz = kmz_path_for_cleaned(destination)
-                    result.kmz_rows = _write_tables_kmz(cleaned, kmz, cancel_cb)
+                    result.kmz_rows = _write_tables_kmz(cleaned, kmz, cancel_cb, result.warnings)
                     result.kmz, result.kmz_status = kmz, "success"
                 except UserCancelledError:
                     result.kmz_status = "cancelled"
@@ -125,7 +137,8 @@ def generate_methane_outputs(
 
 
 def _clean_table(table: InputTable, threshold: int, exclude_calibration: bool,
-                 photos: tuple[set[str], set[str]], cancel: CancelCheck) -> tuple[InputTable, SheetOutputStats]:
+                 photos: tuple[set[str], set[str]], cancel: CancelCheck,
+                 altitude_cutoff_m: float | None = None) -> tuple[InputTable, SheetOutputStats]:
     stats = SheetOutputStats(table.sheet)
     ppm_col = pick_column(table.columns, PPM_COL_CANDIDATES)
     if table.header_index is None or not ppm_col:
@@ -149,6 +162,9 @@ def _clean_table(table: InputTable, threshold: int, exclude_calibration: bool,
             stats.altitude_unavailable += 1
         if exclude_calibration and ppm is not None and ppm > 0 and altitude is not None and altitude < 1:
             stats.calibration_excluded += 1
+            continue
+        if altitude_cutoff_m is not None and altitude is not None and altitude <= altitude_cutoff_m:
+            stats.altitude_excluded += 1
             continue
         if ppm is None:
             stats.invalid_methane_excluded += 1
@@ -174,16 +190,19 @@ def _clean_table(table: InputTable, threshold: int, exclude_calibration: bool,
         output_rows.append(TableRow(original.number, cells, original.formats))
         stats.retained_rows += 1
     if stats.altitude_unavailable:
-        stats.warnings.append(f"Relative altitude unavailable on {stats.altitude_unavailable} rows; calibration cannot be determined for those rows.")
+        stats.warnings.append(f"Relative altitude unavailable on {stats.altitude_unavailable} rows; calibration and altitude exclusions cannot be determined for those rows.")
     if stats.pac_unavailable:
         stats.warnings.append(f"PAC left blank on {stats.pac_unavailable} retained rows because calculation inputs are unavailable or invalid.")
     return replace(table, rows=output_rows, columns=columns), stats
 
 
-def _write_tables_kmz(tables: list[InputTable], destination: Path, cancel: CancelCheck) -> int:
+def _write_tables_kmz(tables: list[InputTable], destination: Path, cancel: CancelCheck,
+                      warnings: list[str] | None = None) -> int:
     kml = ET.Element("kml", xmlns="http://www.opengis.net/kml/2.2")
     doc = ET.SubElement(kml, "Document")
-    ET.SubElement(doc, "name").text = destination.stem
+    ET.SubElement(doc, "name").text = plain_text(destination.stem)
+    ET.SubElement(doc, "Snippet", maxLines="0")
+    add_reading_style(doc)
     count = 0
     for table in tables:
         ppm_col = pick_column(table.columns, PPM_COL_CANDIDATES)
@@ -191,25 +210,59 @@ def _write_tables_kmz(tables: list[InputTable], destination: Path, cancel: Cance
             continue
         lat_col = pick_column(table.columns, LAT_COL_CANDIDATES, ["dest_lat", "target_lat", "destination_lat"])
         lon_col = pick_column(table.columns, LON_COL_CANDIDATES, ["dest_lon", "target_lon", "destination_lon"])
-        if not lat_col or not lon_col:
-            raise ValueError(f"{table.sheet or table.path.name}: KMZ requires latitude, longitude, and PPM columns.")
+        target_lat_col = pick_column(table.columns, TARGET_LAT_COL_CANDIDATES)
+        target_lon_col = pick_column(table.columns, TARGET_LON_COL_CANDIDATES)
+        if not ((target_lat_col and target_lon_col) or (lat_col and lon_col)):
+            raise ValueError(f"{table.sheet or table.path.name}: KMZ requires a complete destination or drone latitude/longitude column pair and PPM.")
+        fallback_count, skipped_count = 0, 0
         parent = doc
+        photo_col = pick_column(table.columns, PHOTO_COL_CANDIDATES)
         if table.sheet:
             parent = ET.SubElement(doc, "Folder")
-            ET.SubElement(parent, "name").text = table.sheet
-        for _, row in table.data_rows():
+            ET.SubElement(parent, "name").text = plain_text(table.sheet)
+            ET.SubElement(parent, "Snippet", maxLines="0")
+        for original, row in table.data_rows():
             check_cancel(cancel)
-            lat, lon = finite_number(row.get(lat_col)), finite_number(row.get(lon_col))
-            if lat is None or lon is None:
+            coordinates = valid_coordinate_pair(row.get(target_lat_col), row.get(target_lon_col))
+            coordinate_source = "Destination (target)"
+            if coordinates is None:
+                coordinates = valid_coordinate_pair(row.get(lat_col), row.get(lon_col))
+                coordinate_source = "Drone (fallback)"
+                if coordinates is not None:
+                    fallback_count += 1
+            if coordinates is None:
+                skipped_count += 1
                 continue
+            lat, lon = coordinates
             mark = ET.SubElement(parent, "Placemark")
-            ET.SubElement(mark, "name").text = str(row.get(ppm_col) or "")
+            photo = plain_text(row.get(photo_col)).strip() if photo_col else ""
+            filename = Path(photo.replace("\\", "/")).name if photo else f"Row {original.number}"
+            ET.SubElement(mark, "name").text = f"{plain_text(row.get(ppm_col))} PPM - {filename}"
+            ET.SubElement(mark, "Snippet", maxLines="0")
+            metadata = [("Source file", table.path.name)]
+            if table.sheet:
+                metadata.append(("Worksheet", table.sheet))
+            metadata.append(("Original row", original.number))
+            metadata.extend([
+                ("Placemark coordinate source", coordinate_source),
+                ("Placemark latitude", lat), ("Placemark longitude", lon),
+            ])
+            # Preserve original column names/order and the cleaned row's authoritative PAC.
+            metadata.extend((column or f"Column {index + 1}", value)
+                            for index, (column, value) in enumerate(zip(table.columns, original.values)))
+            ET.SubElement(mark, "description").text = reading_description(metadata)
+            ET.SubElement(mark, "styleUrl").text = f"#{STYLE_ID}"
             point = ET.SubElement(mark, "Point")
             ET.SubElement(point, "coordinates").text = f"{lon},{lat},0"
             count += 1
+        if warnings is not None:
+            if fallback_count:
+                warnings.append(f"{table.sheet or table.path.name}: {fallback_count} KMZ placemarks used drone coordinates because the destination pair was missing or invalid.")
+            if skipped_count:
+                warnings.append(f"{table.sheet or table.path.name}: {skipped_count} retained rows omitted from KMZ because neither coordinate pair was valid; cleaned table rows are unchanged.")
     with staged_output(destination, cancel) as temporary:
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("doc.kml", ET.tostring(kml, encoding="utf-8", xml_declaration=True))
+            archive.writestr("doc.kml", serialize_kml(kml))
     return count
 
 

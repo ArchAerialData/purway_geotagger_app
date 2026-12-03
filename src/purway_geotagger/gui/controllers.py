@@ -185,6 +185,8 @@ class JobController(QObject):
             methane_threshold=state.methane_threshold,
             methane_generate_kmz=state.methane_generate_kmz,
             methane_exclude_calibration=state.methane_exclude_calibration,
+            methane_exclude_low_altitude=state.methane_exclude_low_altitude,
+            methane_altitude_cutoff_m=state.methane_altitude_cutoff_m,
             methane_log_base=resolved.methane_log_base,
             encroachment_output_base=resolved.encroachment_output_base,
             output_photos_root=output_photos_root,

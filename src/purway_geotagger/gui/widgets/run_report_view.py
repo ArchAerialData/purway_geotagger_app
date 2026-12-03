@@ -57,6 +57,10 @@ def format_run_summary(summary: dict | None) -> str:
         kmz_label = "Yes" if kmz_enabled else "No"
         lines.append(f"<b>Methane threshold</b>: {threshold}")
         lines.append(f"<b>KMZ enabled</b>: {kmz_label}")
+        if "methane_exclude_low_altitude" in settings:
+            cutoff = escape(str(settings.get("methane_altitude_cutoff_m", 20)))
+            value = f"{cutoff} m" if settings["methane_exclude_low_altitude"] else "Off"
+            lines.append(f"<b>Exclude relative altitude at or below</b>: {value}")
         if "methane_exclude_calibration" in settings:
             lines.append(f"<b>Exclude calibration below 1 m</b>: {'Yes' if settings['methane_exclude_calibration'] else 'No'}")
 
@@ -85,6 +89,7 @@ def format_run_summary(summary: dict | None) -> str:
                 lines.append(
                     f"&nbsp;&nbsp;{label}: retained {sheet.get('retained_rows', 0)}; "
                     f"excluded — calibration {sheet.get('calibration_excluded', 0)}, "
+                    f"altitude {sheet.get('altitude_excluded', 0)}, "
                     f"below threshold {sheet.get('threshold_excluded', 0)}, "
                     f"invalid methane {sheet.get('invalid_methane_excluded', 0)}, "
                     f"missing photo {sheet.get('missing_photo_rows', 0)}; "

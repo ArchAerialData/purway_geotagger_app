@@ -89,6 +89,7 @@ def run_job(job: Job, progress_cb: ProgressCb, cancel_cb: CancelCb) -> None:
                 threshold=opts.methane_threshold,
                 generate_kmz=opts.methane_generate_kmz,
                 exclude_calibration=opts.methane_exclude_calibration,
+                altitude_cutoff_m=opts.methane_altitude_cutoff_m if opts.methane_exclude_low_altitude else None,
                 cancel_cb=cancel_cb,
                 completed_results=methane_results,
             )
@@ -344,6 +345,8 @@ def _log_run_settings(logger: RunLogger, opts: JobOptions) -> None:
     if opts.run_mode in (RunMode.METHANE, RunMode.COMBINED):
         logger.log(f"Methane threshold: {opts.methane_threshold}")
         logger.log(f"Exclude calibration below 1 m: {opts.methane_exclude_calibration}")
+        cutoff_label = f"{opts.methane_altitude_cutoff_m:g} m" if opts.methane_exclude_low_altitude else "Off"
+        logger.log(f"Exclude relative altitude at or below: {cutoff_label}")
         logger.log(f"KMZ enabled: {'Yes' if opts.methane_generate_kmz else 'No'}")
     if opts.run_mode in (RunMode.ENCROACHMENT, RunMode.COMBINED):
         if opts.output_photos_root:
@@ -504,6 +507,8 @@ def _build_run_summary(
         "methane_threshold": opts.methane_threshold,
         "methane_generate_kmz": opts.methane_generate_kmz,
         "methane_exclude_calibration": opts.methane_exclude_calibration,
+        "methane_exclude_low_altitude": opts.methane_exclude_low_altitude,
+        "methane_altitude_cutoff_m": opts.methane_altitude_cutoff_m,
         "enable_renaming": opts.enable_renaming,
         "start_index": opts.start_index,
         "dry_run": opts.dry_run,

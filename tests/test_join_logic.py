@@ -31,6 +31,39 @@ def test_filename_join_wins_when_photo_column_present(tmp_path: Path) -> None:
     assert match.join_method == "FILENAME"
 
 
+@pytest.mark.parametrize("reference", [
+    "20261104_014417.jpg", "flight/20261104_014417.JpG",
+    r"C:\flight\20261104_014417.jpg",
+])
+def test_filename_case_ignores_local_time_shift(tmp_path: Path, reference: str) -> None:
+    source = tmp_path / "methane_local.csv"
+    _write_csv(source, "latitude,longitude,methane_concentration,time,file_name\n"
+               f"30,-94,805,2026-11-03_11:44:17:750,{reference}\n")
+    match = PurwayCSVIndex.from_csv_files([source]).match_photo(
+        tmp_path / "20261104_014417.JPG", 2)
+    assert match.join_method == "FILENAME"
+    assert match.datetime_original == "2026:11:03 11:44:17"
+    assert match.timestamp_raw == "2026-11-03_11:44:17:750"
+    assert (match.lat, match.lon, match.ppm) == (30, -94, 805)
+    assert match.source_file_name == reference
+
+
+@pytest.mark.parametrize("second_ppm", [805, 1251])
+def test_case_variant_duplicates_preserve_conflict_detection(tmp_path: Path, second_ppm: int) -> None:
+    source = tmp_path / "methane.csv"
+    _write_csv(source, "latitude,longitude,methane_concentration,file_name\n"
+               "30,-94,805,FlightPhoto.jpg\n"
+               f"30,-94,{second_ppm},flightphoto.JPG\n")
+    index = PurwayCSVIndex.from_csv_files([source])
+    photo = tmp_path / "FLIGHTPHOTO.JpG"
+    if second_ppm == 805:
+        assert index.match_photo(photo, 2).ppm == 805
+    else:
+        with pytest.raises(CorrelationError, match="Ambiguous filename join") as error:
+            index.match_photo(photo, 2)
+        assert "row 2" in str(error.value) and "row 3" in str(error.value)
+
+
 def test_timestamp_join_nearest_row(tmp_path: Path) -> None:
     csv_path = tmp_path / "data.csv"
     _write_csv(

@@ -865,3 +865,82 @@ Final delivery verification: **v6.2.0**, build **20261123-1921-5f63aa88**, built
 
 Gate: **implementation and local build verification complete; hosted end-to-end run pending merge/dispatch**.
 Phase Notes (2026-11-23): Build **20261123-2005-aafa29c8**, app **6.2.0**, based on commit `b7868e2` plus these local CI changes, replaces the stable local alias target. Installer is `dist/windows-installer/PurwayGeotagger-Setup-6.2.0-20261123-2005-aafa29c8.exe`; portable ZIP is under `dist/share/` with the same identity. Logs: `build/windows-ci-build.log`, `build/windows-smoke.json`, `build/windows-installer-compile.log`. Local installer verification correctly refused to overwrite the existing registered v0.1.0 installation; its install/uninstall cycle is therefore **not claimed as locally verified** and remains a mandatory fresh-runner CI check before downloads are uploaded. No hosted workflow has been run for these uncommitted changes, and no macOS packaging changes were made. This is an installer EXE containing all runtime dependencies, not a one-file portable executable; Windows signing is not configured.
+
+
+### Case-insensitive photo correlation maintenance ? 2026-12-01
+
+- [x] Normalize photo-reference basenames with casefold for index lookup and conflict diagnostics on all platforms; preserve original reference spelling in metadata.
+- [x] Accept otherwise identical metadata rows with case-varied references while rejecting conflicting metadata for the same normalized photo name.
+- [x] Verify local-time filename joins, Windows/POSIX reference paths, and duplicate/conflict behavior (five new regression cases).
+- [x] Verify real ExifTool write/readback on a synthetic JPEG with a mixed-case reference: local EXIF time, raw XMP capture time, GPS, methane and PAC all pass.
+- [x] Build and smoke-test staged Windows package (version/build title, embedded metadata, executable hash, ExifTool and clean exit).
+- [x] Promote and verify the stable Windows executable after the user closes the running app (completed with the 2026-12-03 altitude-filter build below).
+
+Phase Notes (2026-12-01): Targeted maintenance of completed parser functionality, not a new implementation phase. `python -m pytest -q`: 243 passed; one unrelated Windows packaging test could not launch missing `pwsh.exe`. Real write/readback evidence: `build/case-fix-exif-verification.json`. The user's final folder changed during work (CSV removed, photo extensions changed); no files there were modified by this work, and no post-fix full-folder run is claimed. Staged build `20261201-2128-ef03304b` passed `scripts/windows/smoke_test.py --app-dir build/windows-dist/PurwayGeotagger --report build/case-fix-staged-smoke.json`. The required `scripts/windows/build_exe.ps1` could not promote it because the stable app is running (Windows directory lock); user asked to close it before retrying. Gate: stable delivery pending. macOS-compatible pure Python matching; no macOS package built.
+
+
+### Independent cleaned-output altitude cutoff — 2026-12-03
+
+- [x] Add a shared optional altitude checkbox and editable meter field to Methane Only and Combined; default off with 20 m prefilled, reset per new job.
+- [x] Exclude finite relative altitude <= cutoff after existing calibration filtering, before invalid-methane/PPM/photo checks. Keep separate, non-overlapping altitude counts and retain unknown altitude for other filters with warnings.
+- [x] Apply to CSV/XLSX cleaned tables and KMZs only; preserve photo metadata/matching, PAC rules, source tables and Encroachment behavior.
+- [x] Carry controls into options, saved configuration, confirmations, logs and per-sheet run reports. Preserve typing/arrows and scroll-wheel protection.
+- [x] Test 0/10/20/decimal cutoffs, equality, negative altitude, missing/invalid/non-finite altitude, missing columns, toggle off, invalid cutoff rejection, count overlap, source preservation, CSV/XLSX/KMZ consistency, both-mode options/reset, and all-mode photo behavior.
+- [x] Full suite: 261 passed (`build/altitude-filter-tests.log`). Review both pages in light/dark themes (`build/altitude-*.png`); extend shared numeric-field styling and rendered contrast regression to QDoubleSpinBox.
+- [x] Investigate reliability documentation; do not add rejection based on unverified binary semantics.
+
+Phase Notes (2026-12-03): Maintenance of completed methane workflows. Existing December 1 case-insensitive parser edits and tracked pycache changes were preserved. Reliability was investigated through Purway's official download center and linked Model III manual (https://purway-innovate.com/purway-software-download-center), plus the repository's Internal Reference PDF. None establishes the requested reliability 0/1 meaning, so that conditional feature is deferred pending a manufacturer data dictionary for the relevant model/firmware. No reliability exclusions were implemented. Initial offscreen screenshots lacked fonts; final visual review used the Windows Qt platform with a hidden test window. No macOS package or hosted CI run is claimed.
+
+
+Delivery gate: **complete for altitude filtering**. After the user closed both running copies, `scripts/windows/build_exe.ps1` promoted the full application to the stable alias location. Build **20261203-1611-2a4a93e8**, v6.2.0, includes current source plus the preserved December 1 matching changes. Build input fingerprint verification, executable hash, bundled ExifTool 13.50, native versioned window startup and clean exit passed (`build/altitude-filter-smoke.json`). Portable ZIP: `dist/share/PurwayGeotagger-Windows-6.2.0-20261203-1611-2a4a93e8.zip`, verified against every packaged file. The earlier in-progress build was correctly rejected when the theme correction changed its inputs; only the subsequent complete build was promoted. The `methane` alias remains unchanged. Reliability filtering remains deliberately deferred under the user's documentation requirement. No commit, push or new installer publication performed.
+
+
+### Cleaned KMZ reading popups — 2026-12-03
+
+- [x] Read the requested replit-local methane_kmz.py presentation helpers and supporting tests read-only; adapt table styling without importing its report workflow, data model, assets or photo processing.
+- [x] Add blue-header, alternating white/light-blue Field/Value tables with borders, padding, wrapping, scrolling and literal CDATA descriptions. Escape every source header/value; preserve blanks, Unicode, zeros, original column order and unnamed-column values.
+- [x] Include source filename, worksheet, original row and retained metadata, including photo reference and authoritative cleaned PAC. Keep photos unembedded and preserve existing filtered rows, coordinates, filenames, grouping, cancellation and atomic-write workflow.
+- [x] Add descriptive PPM/photo sidebar names with original-row fallback, empty Snippet maxLines=0, shared default-marker style, explicit popup colors and independent hidden map labels.
+- [x] Verify CSV/XLSX popup content, PAC calculation/preservation, altitude-excluded row absence, source preservation, XML/HTML injection escaping, CDATA terminator round-trip, missing photo references, unnamed columns and shared styles. Full regression: 266 passed (`build/kmz-popup-tests.log`).
+- [x] Render sample popup HTML for visual review (`build/kmz-popup-preview/popup.png`) and produce a sample KMZ (`build/kmz-popup-preview/Flight_Readings_Cleaned_1000-PPM.kmz`).
+
+Phase Notes (2026-12-03): Maintenance of completed output functionality. Reference: `C:/Users/rbake/Desktop/GitHub Shortcuts/.vscode repos/replit-local/pyweb-local/backend/modules/methane_kmz.py`, read only. Compatibility guidance: https://developers.google.com/kml/documentation/kmlreference (description HTML/CDATA, Snippet and shared styles). HTML visually checked in Qt's rich-text renderer; KML parsed and KMZ contents tested. Native Google Earth rendering has not been exercised, so no Google Earth client acceptance claim is made. No external image dependency, embedded photo copying, or source-provided trusted links added. The original PPM-only sidebar assertion was updated for the intentionally descriptive names. Prior unrelated edits remain preserved.
+
+Delivery gate: **complete**. Shared Windows build script promoted build **20261203-1618-bc817182**, v6.2.0, to `dist/windows/PurwayGeotagger/`, the existing `methane` alias target. Verified unchanged build-input manifest, executable hash, embedded identity, bundled ExifTool 13.50 and native startup/clean exit (`build/kmz-popup-smoke.json`). Refreshed portable ZIP `dist/share/PurwayGeotagger-Windows-6.2.0-20261203-1618-bc817182.zip` passed all 1,374 file checks. New popups apply to newly generated KMZs; existing user KMZs were not rewritten. No commit/push, installer publication, native Google Earth test or macOS build performed.
+
+
+### Destination-first cleaned KMZ coordinates — 2026-12-03
+
+- [x] Confirm previous KMZ writer explicitly excluded destination columns and used only drone latitude/longitude.
+- [x] Prefer valid destination/target pairs per retained row; fall back atomically to drone pairs. Validate finite numeric values and geographic ranges; never mix sources.
+- [x] Recognize dest_lat/dest_long/dest_lon aliases with normalized headers, including destination-only workbook tables.
+- [x] Preserve cleaned rows when no valid location exists; omit only their KMZ markers. Report fallback/omission counts and include coordinate source/actual marker coordinates in popup metadata.
+- [x] Cover CSV/XLSX, aliases, destination-only/drone-only schemas, partial columns, per-row fallback, missing/non-finite/nonnumeric/out-of-range values, geographic boundaries, zeros, source preservation and popup attribution.
+
+Phase Notes (2026-12-03): Maintenance of completed KMZ outputs; photo coordinate selection remains unchanged. Valid latitude/longitude zero values are not inferred to be missing sentinels; neither reliability nor dis_code is used to invalidate a coordinate pair without a confirmed rule. Existing parser/UI/output edits were retained. Tests/logs: `build/kmz-coordinates-tests.log`; build log: `build/kmz-coordinates-build.log`. No native Google Earth validation, macOS packaging or hosted CI run claimed.
+
+Delivery gate: **complete**. Full regression **280 passed**. Rebuilt and promoted via `scripts/windows/build_exe.ps1`: **v6.2.0**, build **20261203-1622-9c2067b9**, at the stable `methane` target. Build manifest/input verification, EXE hash, embedded identity, ExifTool 13.50, native startup and clean exit passed (`build/kmz-coordinates-smoke.json`). Refreshed portable ZIP `dist/share/PurwayGeotagger-Windows-6.2.0-20261203-1622-9c2067b9.zip` verified all 1,374 packaged files. Existing KMZs require regeneration to use the new location preference. No commit/push or installer publication performed.
+
+
+### Destination zero-pair fallback — 2026-12-03
+
+- [x] Treat exactly (0, 0) in destination/target fields as unavailable for cleaned KMZ placement, per the user's explicit rule; use the existing complete drone-pair fallback.
+- [x] Preserve single-zero and near-zero destination coordinates, drone validation, original metadata, cleaned rows, popup attribution and fallback/omission reporting.
+- [x] Verify CSV/XLSX numeric/textual/signed zeros, unusable or absent drone fallback, single-zero components and near-zero pairs. Full suite: 283 passed (`build/kmz-zero-tests.log`).
+- [x] Update README and persistent instructions; this supersedes the preceding note's policy for destination (0, 0) only.
+
+Phase Notes (2026-12-03): Narrow maintenance change to KMZ coordinate preference. No photo GPS or cleaning-filter behavior changed. A missing/invalid drone fallback omits only the marker. No manufacturer semantics are inferred beyond the user's requested sentinel rule. Build log: `build/kmz-zero-build.log`.
+
+Delivery gate: **complete**. Build **20261203-1630-7b60a76f**, v6.2.0, promoted to the stable `methane` executable through the required build script. Verified unchanged build inputs, EXE hash, embedded identity, bundled ExifTool and native startup/clean exit (`build/kmz-zero-smoke.json`). Portable ZIP `dist/share/PurwayGeotagger-Windows-6.2.0-20261203-1630-7b60a76f.zip` verified all 1,374 files. Existing KMZs require regeneration. No commit/push, installer publication or macOS build performed.
+
+
+### Reject drone zero-pair KMZ positions — 2026-12-03
+
+- [x] Centralize exact (0, 0) rejection in the coordinate-pair validator used only by cleaned KMZ generation, covering both destination and drone pairs.
+- [x] Retain destination-first preference, atomic drone fallback, single-zero/near-zero validity, popup attribution and fallback/omission reporting.
+- [x] Verify both-pairs-zero, signed/textual drone zeros, valid destination with zero drone coordinates, drone-only zero coordinates, source preservation and actual cleaned CSV/XLSX row retention.
+- [x] Update README and persistent instructions to supersede the prior destination-only sentinel policy.
+
+Phase Notes (2026-12-03): Narrow maintenance change requested by the user. When neither coordinate pair is usable, omit only the KMZ placemark; existing calibration/altitude/PPM/photo filters still govern which rows enter cleaned tables. Photo GPS is unaffected. Verification log: `build/kmz-drone-zero-tests.log`; packaging log: `build/kmz-drone-zero-build.log`. Existing unrelated edits were preserved.
+
+Delivery gate: **complete**. Full suite **286 passed**. Rebuilt through the shared Windows script and promoted **v6.2.0**, build **20261203-1637-5e62c3d6**, to the stable `methane` target. Verified input manifest, executable hash, embedded identity, ExifTool 13.50 and native startup/clean exit (`build/kmz-drone-zero-smoke.json`). Refreshed portable ZIP `dist/share/PurwayGeotagger-Windows-6.2.0-20261203-1637-5e62c3d6.zip` passed all 1,374 file checks. Existing KMZs require regeneration. No commit/push, installer publication or macOS build performed.

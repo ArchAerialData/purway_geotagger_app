@@ -121,6 +121,11 @@ class PhotoMatch:
     source_sheet: str = ""
     source_row: int | None = None
 
+def _photo_key(reference: str) -> str:
+    """Compare photo basenames independently of host filesystem case rules."""
+    return Path(reference.replace("\\", "/")).name.casefold()
+
+
 class PurwayCSVIndex:
     def __init__(self, records: list[PurwayRecord]) -> None:
         self.records = records
@@ -132,10 +137,12 @@ class PurwayCSVIndex:
         self.by_time: list[PurwayRecord] = []
         for r in records:
             if r.photo_ref:
-                name = Path(r.photo_ref.replace("\\", "/")).name
+                name = _photo_key(r.photo_ref)
                 previous = self.by_photo.get(name)
                 if previous is not None:
-                    ignored = {"csv_path", "source_sheet", "source_row"}
+                    ignored = {"csv_path", "source_sheet", "source_row", "photo_ref", "source_file_name"}
+                    # References identify the same photo; their spelling is provenance,
+                    # while differences in actual metadata must still reject the join.
                     if any(getattr(previous, f.name) != getattr(r, f.name) for f in fields(r) if f.name not in ignored):
                         self.ambiguous_photos.add(name)
                 else:
@@ -166,12 +173,13 @@ class PurwayCSVIndex:
 
     def match_photo(self, photo_path: Path, max_join_delta_seconds: int) -> PhotoMatch:
         # Step A: filename join
-        if photo_path.name in self.ambiguous_photos:
+        photo_key = _photo_key(photo_path.name)
+        if photo_key in self.ambiguous_photos:
             sources = [f"{r.csv_path.name} / {r.source_sheet or 'CSV'} / row {r.source_row}"
-                       for r in self.records if r.photo_ref and Path(r.photo_ref.replace('\\', '/')).name == photo_path.name]
+                       for r in self.records if r.photo_ref and _photo_key(r.photo_ref) == photo_key]
             raise CorrelationError(f"Ambiguous filename join for {photo_path.name}: conflicting metadata rows in {'; '.join(sources)}.")
         if self.by_photo:
-            r = self.by_photo.get(photo_path.name)
+            r = self.by_photo.get(photo_key)
             if r:
                 return _to_match(
                     r,

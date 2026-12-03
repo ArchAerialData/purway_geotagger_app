@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+import math
 from typing import Iterable
 
 from purway_geotagger.core.modes import RunMode, default_methane_log_base, default_encroachment_base
@@ -21,6 +22,8 @@ class ModeState:
     methane_threshold: int = 1000
     methane_generate_kmz: bool = True
     methane_exclude_calibration: bool = True
+    methane_exclude_low_altitude: bool = False
+    methane_altitude_cutoff_m: float = 20.0
     methane_log_base: Path | None = None
 
     encroachment_output_base: Path | None = None
@@ -51,6 +54,11 @@ def validate_mode_state(state: ModeState) -> list[ValidationIssue]:
 
     if state.methane_threshold < 1:
         issues.append(ValidationIssue("methane_threshold", "PPM threshold must be 1 or greater."))
+
+    if state.methane_exclude_low_altitude and (
+        not math.isfinite(state.methane_altitude_cutoff_m) or state.methane_altitude_cutoff_m < 0
+    ):
+        issues.append(ValidationIssue("methane_altitude_cutoff_m", "Altitude cutoff must be a finite number of 0 meters or greater."))
 
     if state.mode in (RunMode.ENCROACHMENT, RunMode.COMBINED):
         if not state.encroachment_output_base:

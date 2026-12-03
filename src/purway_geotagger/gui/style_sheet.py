@@ -833,7 +833,7 @@ def get_stylesheet(theme: str) -> str:
     }}
 
     /* --- Inputs --- */
-    QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDateTimeEdit {{
+    QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateEdit, QTimeEdit, QDateTimeEdit {{
         background-color: {c['input_bg']};
         border: 1px solid {c['input_border']};
         border-radius: 6px;
@@ -843,7 +843,7 @@ def get_stylesheet(theme: str) -> str:
         selection-color: {c['text_inverted']};
     }}
     
-    QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus {{
+    QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus {{
         border: 1px solid {c['focus_ring']};
     }}
 

@@ -31,6 +31,8 @@ class JobOptions:
     methane_threshold: int = 1000
     methane_generate_kmz: bool = True
     methane_exclude_calibration: bool = True
+    methane_exclude_low_altitude: bool = False
+    methane_altitude_cutoff_m: float = 20.0
     methane_log_base: Path | None = None
     encroachment_output_base: Path | None = None
     output_photos_root: Path | None = None

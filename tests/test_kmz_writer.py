@@ -34,5 +34,4 @@ def test_kmz_generation_from_cleaned_csv(tmp_path: Path) -> None:
     placemarks = root.findall(".//k:Placemark", ns)
     assert len(placemarks) == 2
     names = [pm.find("k:name", ns).text for pm in placemarks]
-    assert "1200" in names
-    assert "1500" in names
+    assert names == ["1200 PPM - Row 2", "1500 PPM - Row 3"]

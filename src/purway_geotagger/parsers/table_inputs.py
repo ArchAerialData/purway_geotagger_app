@@ -11,6 +11,7 @@ from typing import Callable, Iterator
 from purway_geotagger.parsers.columns import (
     PPM_COL_CANDIDATES, REL_ALT_COL_CANDIDATES, ALT_COL_CANDIDATES, PHOTO_COL_CANDIDATES,
     TIME_COL_CANDIDATES, LAT_COL_CANDIDATES, LON_COL_CANDIDATES,
+    TARGET_LAT_COL_CANDIDATES, TARGET_LON_COL_CANDIDATES,
     normalize_header, validate_mappings,
 )
 from purway_geotagger.util.errors import UserCancelledError
@@ -69,7 +70,7 @@ def _xlsx_header(rows: list[TableRow]) -> int | None:
     ppm = {normalize_header(c) for c in PPM_COL_CANDIDATES}
     others = {normalize_header(c) for c in (
         REL_ALT_COL_CANDIDATES + ALT_COL_CANDIDATES + PHOTO_COL_CANDIDATES + TIME_COL_CANDIDATES
-        + LAT_COL_CANDIDATES + LON_COL_CANDIDATES
+        + LAT_COL_CANDIDATES + LON_COL_CANDIDATES + TARGET_LAT_COL_CANDIDATES + TARGET_LON_COL_CANDIDATES
     )}
     for index, row in enumerate(rows):
         names = {normalize_header(v) for v in row.values if isinstance(v, str)}

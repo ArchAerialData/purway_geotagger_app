@@ -81,7 +81,7 @@ def test_rendered_source_controls_follow_theme_when_switching() -> None:
 
     root = Path(__file__).resolve().parents[1]
     script = """
-from PySide6.QtWidgets import QApplication, QToolButton, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QToolButton, QTextEdit, QVBoxLayout, QWidget, QDoubleSpinBox
 from PySide6.QtGui import QPalette
 from purway_geotagger.gui.theme import apply_theme
 from purway_geotagger.gui.style_sheet import get_theme_colors
@@ -98,12 +98,19 @@ fallback.setText('Other tool button')
 layout.addWidget(fallback)
 log = QTextEdit('Other text panel')
 layout.addWidget(log)
+decimal = QDoubleSpinBox()
+decimal.setValue(20)
+layout.addWidget(decimal)
 window.resize(650, 650)
 window.show()
 for theme in ('dark', 'light', 'dark'):
     apply_theme(app, theme)
     colors = get_theme_colors(theme)
     app.processEvents()
+    rendered = decimal.grab().toImage()
+    background = rendered.pixelColor(rendered.width()//2, rendered.height()//2).name().upper()
+    assert background == colors['input_bg'].upper(), (theme, background)
+    assert decimal.palette().color(QPalette.Text).name().upper() == colors['text_primary'].upper()
     for expanded in (False, True):
         source.toggle.setChecked(expanded)
         app.processEvents()

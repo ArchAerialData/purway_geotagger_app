@@ -290,7 +290,8 @@ def test_workbook_without_data_is_skipped(tmp_path):
     assert result.cleaned_status=='skipped' and result.cleaned_csv is None
 
 @pytest.mark.parametrize('mode_name',['METHANE','COMBINED','ENCROACHMENT'])
-def test_xlsx_pipeline_provenance_metadata_and_unfiltered_photos(tmp_path,mode_name):
+@pytest.mark.parametrize('altitude_enabled', [False, True])
+def test_xlsx_pipeline_provenance_metadata_and_unfiltered_photos(tmp_path,mode_name,altitude_enabled):
     from purway_geotagger.core.job import Job, JobOptions
     from purway_geotagger.core.modes import RunMode
     from purway_geotagger.core.pipeline import run_job
@@ -309,7 +310,8 @@ def test_xlsx_pipeline_provenance_metadata_and_unfiltered_photos(tmp_path,mode_n
     opts=JobOptions(output_root=tmp_path/'run',overwrite_originals=True,create_backup_on_overwrite=True,
         flatten=False,cleanup_empty_dirs=False,sort_by_ppm=False,ppm_bin_edges=[0,1000],write_xmp=True,
         dry_run=True,max_join_delta_seconds=3,purway_payload='',enable_renaming=False,rename_template=None,
-        start_index=1,run_mode=mode,methane_generate_kmz=True,output_photos_root=tmp_path/'copies')
+        start_index=1,run_mode=mode,methane_generate_kmz=True,output_photos_root=tmp_path/'copies',
+        methane_exclude_low_altitude=altitude_enabled,methane_altitude_cutoff_m=10)
     job=Job(id='xlsx-test',name='XLSX',inputs=[source_dir],options=opts)
     run_job(job,lambda *_:None,lambda:False)
     manifest=list(csv.DictReader((opts.output_root/'manifest.csv').open(encoding='utf-8')))
@@ -321,12 +323,16 @@ def test_xlsx_pipeline_provenance_metadata_and_unfiltered_photos(tmp_path,mode_n
     summary=json.loads((opts.output_root/'run_summary.json').read_text())
     config=json.loads((opts.output_root/'run_config.json').read_text())
     assert config['options']['methane_exclude_calibration'] is True
+    assert config['options']['methane_exclude_low_altitude'] is altitude_enabled
+    assert config['options']['methane_altitude_cutoff_m'] == 10
+    assert summary['settings']['methane_exclude_low_altitude'] is altitude_enabled
     if mode_name=='ENCROACHMENT':
         assert summary['methane_outputs']==[]
         assert not cleaned_csv_path(source,1000).exists()
     else:
         out,=summary['methane_outputs']
-        assert out['source_format']=='xlsx' and out['cleaned_rows']==1
+        assert out['source_format']=='xlsx' and out['cleaned_rows']==(0 if altitude_enabled else 1)
+        assert out['counts']['altitude_excluded']==int(altitude_enabled)
         assert out['counts']['calibration_excluded']==1
         assert out['sheets'][0]['header_row']==2
     assert source.read_bytes()==original

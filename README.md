@@ -53,7 +53,54 @@ Output naming:
 
 ### Calibration filtering and PAC (CSV/XLSX)
 
-In Methane Only and Combined, **Exclude calibration readings below 1 m** starts enabled for each new job. It removes rows only when finite methane concentration is strictly greater than 0 and finite relative altitude is strictly below 1 meter. Exactly 1 meter is retained for the remaining filters. This runs before the PPM threshold and photo-presence checks; the exclusion counts do not overlap. Missing, invalid or non-finite altitude does not establish calibration and produces a warning. Disabling the checkbox restores threshold/photo-only filtering. Photo matching, geotagging and Encroachment copies still use the original input rows.
+In Methane Only and Combined, **Exclude calibration readings below 1 m** starts enabled for each new job. It removes rows only when finite methane concentration is strictly greater than 0 and finite relative altitude is strictly below 1 meter. Exactly 1 meter is retained for the remaining filters. This runs before the PPM threshold and photo-presence checks; the exclusion counts do not overlap. Missing, invalid or non-finite altitude does not establish calibration and produces a warning. Disabling this checkbox removes only the calibration rule; the independent custom-altitude filter below may still apply. Photo matching, geotagging and Encroachment copies still use the original input rows.
+
+Both modes also have an independent **Exclude relative altitude at or below** checkbox
+and editable meter field. It starts **off**, with a suggested value of **20 m**; enter
+10, 20, or a decimal cutoff and enable it to exclude rows whose finite relative altitude
+is **less than or equal to** that value. Unlike the calibration rule, this rule does not
+require positive methane. Filtering order is calibration, custom altitude, then existing
+invalid-methane/PPM/photo checks, with separate non-overlapping `altitude_excluded` counts
+per file/sheet. Missing/invalid/non-finite altitude is not classified as below the cutoff;
+it remains eligible for the other filters and produces a warning. Only cleaned CSV/XLSX
+and their KMZs are affected. Photos and Encroachment outputs are unchanged. Both controls
+reset for new jobs; run configuration, confirmation and summaries record the cutoff and
+whether it was enabled. Scroll-wheel edits are blocked; typing and arrows work normally.
+
+Reliability filtering is intentionally deferred: as of 2026-12-03, the
+[Purway download center](https://purway-innovate.com/purway-software-download-center)
+and its linked Model III user manual did not establish a `reliability` CSV 0/1 mapping.
+The local `Purway_CH4_ModelIII_CSV_Raw_Data_Field_Definitions.pdf` is marked **Internal
+Reference**, omits `reliability`, and cannot establish a manufacturer definition for it.
+Obtain the applicable model/firmware's manufacturer data dictionary before interpreting
+0 as invalid or 1 as valid. No rows are excluded based on reliability.
+
+Cleaned KMZ placemarks now contain a **Methane Reading** popup with blue headers,
+alternating white/light-blue rows, borders, padding, wrapping and a scrollable table.
+It lists the source CSV/XLSX name, worksheet (when applicable), original row number,
+and every retained column/value in its original order, including photo filename,
+timestamp, coordinates, altitude and PAC when available. Existing PAC values and blanks
+remain authoritative; popup metadata is not recalculated. Photos are not embedded.
+Sidebar names show `<PPM> PPM - <photo filename>` (or the original row number when no
+photo reference exists). Description previews and map text labels are suppressed,
+while markers remain visible. Workbook worksheet folders and output filenames stay
+unchanged. All source headers/values are escaped as plain text inside CDATA; source
+HTML and URLs are not promoted to trusted markup. Presentation follows the
+[Google KML reference](https://developers.google.com/kml/documentation/kmlreference).
+Implementation is isolated in `ops/kmz_popup.py`; filtering remains in `ops/methane_outputs.py`.
+
+Cleaned KMZ positions prefer the complete **destination/target** coordinate pair for each
+row (`dest_latitude`/`dest_longitude`, including `dest_lat`/`dest_long`/`dest_lon` aliases).
+When either value is missing, nonnumeric, non-finite or outside latitude [-90, 90] /
+longitude [-180, 180], use the complete drone `latitude`/`longitude` pair instead.
+Never combine coordinates from different sources. If both pairs are invalid, retain
+the row in the cleaned table but omit its KMZ marker; report fallback and omission
+counts per source/sheet. Popups identify the coordinate source and actual marker
+latitude/longitude alongside the original metadata. An exact (0, 0) pair, including
+signed/textual zeros, is unavailable for both destination and drone coordinates.
+Destination remains preferred; if it is unusable, try drone coordinates. If neither
+pair is usable, skip only the KMZ placemark and keep the cleaned CSV/XLSX row.
+A single zero component remains valid. This changes KMZ placement only, not photo GPS.
 
 Each data sheet independently preserves any exact `PAC` header (ignoring case and surrounding whitespace), its position and all retained values, including blanks. When absent, `PAC` is appended using methane concentration divided by relative altitude, rounded to two decimals by the same calculator used for photos. Unavailable/non-finite inputs, altitude <= 0 or non-finite results produce a blank and a count. Existing spreadsheet PAC is authoritative only for cleaned tables; photo PAC is always independently calculated.
 
@@ -61,7 +108,7 @@ XLSX support requires no installed Excel. Every worksheet, including hidden shee
 
 Cleaned workbooks are **data-focused copies**: sheet names/order/visibility, introductory rows, column order, retained values and basic date/time number formats are preserved. Literal strings stay text. Formulas become their saved results; missing results fail the entire workbook with instructions to recalculate and save it first. Cached empty-string results are accepted. Original formulas, charts, macros and styling are not preserved. Source CSV/XLSX files are never overwritten. Temporary output files replace earlier cleaned outputs only after successful completion; failed or cancelled writes leave earlier outputs intact.
 
-Run logs/summaries report per-file and per-sheet calibration, threshold, invalid-methane, missing-photo and retained-row counts, plus preserved/calculated/unavailable PAC and altitude warnings. Preview/schema tools and manifests retain workbook, sheet and original row provenance. Legacy summary keys such as `source_csv` and `cleaned_csv` remain compatible and can now contain XLSX paths, with `source_format`, `sheets`, `counts` and `warnings` added. The saved run configuration includes `methane_exclude_calibration`.
+Run logs/summaries report per-file and per-sheet calibration, threshold, invalid-methane, missing-photo and retained-row counts, plus preserved/calculated/unavailable PAC and altitude warnings. Preview/schema tools and manifests retain workbook, sheet and original row provenance. Legacy summary keys such as `source_csv` and `cleaned_csv` remain compatible and can now contain XLSX paths, with `source_format`, `sheets`, `counts` and `warnings` added. The saved run configuration includes `methane_exclude_calibration`, `methane_exclude_low_altitude` and `methane_altitude_cutoff_m`.
 
 Implementation: `parsers/table_inputs.py`, `parsers/columns.py`, `ops/table_export.py`, `ops/methane_outputs.py` and `core/pac_calculator.py` under `src/purway_geotagger/`. Dependencies are pinned to [openpyxl 3.1.5](https://pypi.org/project/openpyxl/3.1.5/) and `defusedxml==0.7.1`; the reader requires XML protection. Formula handling follows [openpyxl's cached-value loading behavior](https://openpyxl.readthedocs.io/en/stable/tutorial.html#loading-from-a-file).
 
